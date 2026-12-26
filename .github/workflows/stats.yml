@@ -1,0 +1,45 @@
+name: Update GitHub stats card
+
+on:
+  schedule:
+    - cron: "17 22 * * *" # 06:17 Asia/Shanghai
+  workflow_dispatch:
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      card: ${{ steps.encode.outputs.card }}
+    steps:
+      - uses: stats-organization/github-readme-stats-action@e867442cca6115477f84d4b8c37dc6f340df6dbe # v2.1.1
+        with:
+          card: stats
+          options: username=${{ github.repository_owner }}&theme=merko&show_icons=true
+          path: stats.svg
+          core_version: "" # Use the renderer pinned in the action's lockfile.
+          fail_on_error: true
+      - id: encode
+        run: |
+          card=$(base64 -w0 stats.svg)
+          echo "card=$card" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: generate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Commit the card only if it changed
+        env:
+          CARD: ${{ needs.generate.outputs.card }}
+        run: |
+          echo "${CARD:?Missing stats card}" | base64 --decode > stats.svg
+          git add stats.svg
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update GitHub stats card"
+          git push
